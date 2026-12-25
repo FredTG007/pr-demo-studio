@@ -1,0 +1,101 @@
+{
+  "title": "Redesign deployment observability dashboard",
+  "repo": "acme/observatory",
+  "pr_number": 482,
+  "author": "mchen",
+  "diff": "sample.diff",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "mode": "both",
+  "voice": "bm_george",
+  "headline": "p95 latency 412 ms → 158 ms, alert noise down 86%",
+  "impact": "Edge-cached p95 aggregation and grouped alerts turn a noisy legacy table into a glanceable command view.",
+  "before": {
+    "html": "before.html",
+    "wait_for": "body[data-ready='true']",
+    "label": "Legacy deployments table",
+    "display_url": "observatory.acme.dev/deployments",
+    "banner": "Fourteen duplicate alerts bury the signal",
+    "detail": "Cramped table, no hierarchy, p95 stuck at 412 ms"
+  },
+  "after": {
+    "html": "after.html",
+    "wait_for": "body[data-ready='true']",
+    "label": "Command dashboard",
+    "display_url": "observatory.acme.dev/overview",
+    "actions": [
+      {
+        "click": "#range-24h"
+      },
+      {
+        "wait": 150
+      },
+      {
+        "screenshot": "range-24h"
+      },
+      {
+        "click": "#range-7d"
+      },
+      {
+        "wait": 150
+      }
+    ],
+    "banner": "p95 latency 412 ms → 158 ms",
+    "detail": "Live KPI sparklines, grouped alerts and status pills at a glance"
+  },
+  "callouts": [
+    {
+      "selector": "#alert-stack",
+      "label": "14 duplicate alerts",
+      "state": "before"
+    },
+    {
+      "selector": "#kpi-p95",
+      "label": "p95 −62%",
+      "state": "after",
+      "detail": "Edge-cached p95 aggregation"
+    },
+    {
+      "selector": "#alerts-panel",
+      "label": "14 → 2 grouped alerts",
+      "state": "after",
+      "detail": "Dedupe window + grouping"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "p95 latency",
+      "before": "412 ms",
+      "after": "158 ms",
+      "delta": "−62%"
+    },
+    {
+      "label": "Active alerts",
+      "before": "14",
+      "after": "2",
+      "delta": "−86%"
+    },
+    {
+      "label": "Apdex",
+      "before": "0.81",
+      "after": "0.97",
+      "delta": "+16 pts"
+    }
+  ],
+  "checks": [
+    "148 unit tests passed",
+    "Visual regression approved",
+    "Lighthouse a11y 98",
+    "p95 budget under 300 ms"
+  ],
+  "narration": {
+    "title": "Meet the redesigned deployment dashboard.",
+    "before": "Before: fourteen duplicate alerts bury the real signal.",
+    "wipe": "Now, sweep across to the new command view.",
+    "split": "P95 latency drops sixty-two percent, and alerts fall from fourteen to two.",
+    "after": "Live sparklines and status pills, readable at a glance.",
+    "outro": "All tests pass. Low risk, ready to merge."
+  }
+}

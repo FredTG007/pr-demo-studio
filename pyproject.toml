@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pr-demo-studio"
+version = "1.0.0"
+description = "Turn a pull request (diff + before/after UI) into a narrated 1080p motion-graphics demo video and PR comment."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Fred Osei-Adu" }]
+keywords = ["pull-request", "demo-video", "playwright", "ffmpeg", "tts", "devtools"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Environment :: Console",
+  "Topic :: Multimedia :: Video",
+  "Topic :: Software Development :: Documentation",
+]
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "Pillow>=10.0",
+  "soundfile>=0.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/FredTG007/pr-demo-studio"
+Repository = "https://github.com/FredTG007/pr-demo-studio"
+
+[project.optional-dependencies]
+tts = ["kokoro>=0.9"]
+capture = ["playwright>=1.40"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+pr-demo-studio = "pr_demo_studio.cli:main"
+
+[tool.setuptools]
+packages = ["pr_demo_studio", "pr_demo_studio._worker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["slow: loads the Kokoro model (set PR_DEMO_SKIP_KOKORO=1 to skip)"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning", "ignore::FutureWarning"]

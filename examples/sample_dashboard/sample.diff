@@ -1,0 +1,402 @@
+diff --git a/web/src/components/Dashboard/KpiCard.tsx b/web/src/components/Dashboard/KpiCard.tsx
+new file mode 100644
+index 0000000..8f3a2c1
+--- /dev/null
++++ b/web/src/components/Dashboard/KpiCard.tsx
+@@ -0,0 +1,38 @@
++import { memo } from "react";
++import { Sparkline } from "./Sparkline";
++import type { MetricSeries } from "../../api/types";
++
++export interface KpiCardProps {
++  id: string;
++  label: string;
++  value: string;
++  unit?: string;
++  baseline: number;
++  current: number;
++  series: MetricSeries;
++  lowerIsBetter?: boolean;
++}
++
++export function formatDelta(baseline: number, current: number): string {
++  if (!baseline) return "n/a";
++  const pct = Math.round(((current - baseline) / baseline) * 100);
++  return `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`;
++}
++
++export const KpiCard = memo(function KpiCard(props: KpiCardProps) {
++  const { id, label, value, unit, baseline, current, series, lowerIsBetter = true } = props;
++  const improved = lowerIsBetter ? current < baseline : current > baseline;
++  return (
++    <article className="card kpi" id={id} aria-label={`${label}: ${value}${unit ?? ""}`}>
++      <header className="kpi__label">
++        {label}
++        <span className={`delta ${improved ? "good" : "bad"}`}>{formatDelta(baseline, current)}</span>
++      </header>
++      <div className="kpi__value">
++        {value}
++        {unit && <small>{unit}</small>}
++      </div>
++      <Sparkline series={series} tone={improved ? "green" : "red"} />
++    </article>
++  );
++});
+diff --git a/web/src/components/Dashboard/Sparkline.tsx b/web/src/components/Dashboard/Sparkline.tsx
+new file mode 100644
+index 0000000..41c9e07
+--- /dev/null
++++ b/web/src/components/Dashboard/Sparkline.tsx
+@@ -0,0 +1,22 @@
++import { useMemo } from "react";
++import type { MetricSeries } from "../../api/types";
++
++const TONES = { green: "#34d399", red: "#f87171", indigo: "#7c6cff" } as const;
++
++export function Sparkline({ series, tone = "indigo" }: { series: MetricSeries; tone?: keyof typeof TONES }) {
++  const d = useMemo(() => toPath(series.points, 300, 64), [series.points]);
++  return (
++    <svg className="sparkline" viewBox="0 0 300 64" preserveAspectRatio="none" role="img">
++      <path d={`${d} L300,64 L0,64 Z`} fill={TONES[tone]} fillOpacity={0.18} />
++      <path d={d} fill="none" stroke={TONES[tone]} strokeWidth={2.4} vectorEffect="non-scaling-stroke" />
++    </svg>
++  );
++}
++
++export function toPath(points: number[], w: number, h: number): string {
++  const lo = Math.min(...points);
++  const hi = Math.max(...points);
++  return points
++    .map((v, i) => `${i ? "L" : "M"}${(i / (points.length - 1)) * w},${4 + (1 - (v - lo) / (hi - lo || 1)) * (h - 8)}`)
++    .join(" ");
++}
+diff --git a/web/src/components/Dashboard/AlertsPanel.tsx b/web/src/components/Dashboard/AlertsPanel.tsx
+index 5d1e0aa..c27b9f4 100644
+--- a/web/src/components/Dashboard/AlertsPanel.tsx
++++ b/web/src/components/Dashboard/AlertsPanel.tsx
+@@ -1,14 +1,26 @@
++import { useMemo } from "react";
+ import { useAlerts } from "../../hooks/useAlerts";
++import { groupAlerts, type AlertGroup } from "../../lib/alertGrouping";
+ 
+ export function AlertsPanel() {
+-  const { alerts } = useAlerts({ refreshMs: 30000 });
++  const { alerts } = useAlerts({ refreshMs: 15000 });
++  const groups: AlertGroup[] = useMemo(() => groupAlerts(alerts, { windowMinutes: 10 }), [alerts]);
++  const suppressed = alerts.length - groups.length;
+   return (
+-    <div className="alerts">
+-      {alerts.map((a) => (
+-        <div key={a.id} className={`alert alert--${a.level}`}>
+-          {a.level.toUpperCase()}: {a.message}
++    <section className="card alerts" id="alerts-panel" aria-live="polite">
++      <header className="panel-h">
++        <h2>Active alerts</h2>
++        <span className="sev warn">{groups.length} GROUPED</span>
++      </header>
++      {groups.map((g) => (
++        <div key={g.fingerprint} className="alert">
++          <span className={`sev ${g.severity}`}>{g.severity.toUpperCase()}</span>
++          <span className="t">{g.title}</span>
++          <span className="n">×{g.count}</span>
++          <span className="m">{g.scope} · owner @{g.owner}</span>
+         </div>
+       ))}
+-    </div>
++      {suppressed > 0 && <div className="quiet">{suppressed} duplicate alerts folded into groups</div>}
++    </section>
+   );
+ }
+diff --git a/web/src/styles/dashboard.css b/web/src/styles/dashboard.css
+index 9a0c3e1..b84d5f2 100644
+--- a/web/src/styles/dashboard.css
++++ b/web/src/styles/dashboard.css
+@@ -1,17 +1,51 @@
++:root {
++  --bg: #070a12;
++  --panel: #0e1422;
++  --edge: rgba(255, 255, 255, 0.07);
++  --text: #e8edf7;
++  --dim: #8b97ad;
++  --green: #34d399;
++  --amber: #fbbf24;
++  --radius: 16px;
++}
++
+ .dashboard {
+-  font-family: Arial, sans-serif;
+-  font-size: 12px;
+-  background: #e9e9e9;
++  font: 15px/1.45 "Inter", system-ui, sans-serif;
++  font-feature-settings: "tnum" 1;
++  background: var(--bg);
++  color: var(--text);
++}
++
++.card {
++  background: var(--panel);
++  border-radius: var(--radius);
++  box-shadow: inset 0 0 0 1px var(--edge), 0 18px 40px -24px rgba(0, 0, 0, 0.8);
++}
++
++.kpis {
++  display: grid;
++  grid-template-columns: repeat(4, 1fr);
++  gap: 18px;
++}
++
++.delta.good {
++  color: var(--green);
++  background: rgba(52, 211, 153, 0.12);
+ }
+ 
+ .alert {
+-  background: #ffdddd;
+-  border: 1px solid #e08a8a;
+-  color: #8a0000;
+-  margin-bottom: 2px;
++  border-radius: 14px;
++  box-shadow: inset 0 0 0 1px var(--edge);
++  display: grid;
++  grid-template-columns: auto 1fr auto;
++}
++
++.status {
++  border-radius: 99px;
++  font-weight: 700;
+ }
+ 
+ table.deployments td {
+-  border: 1px solid #ccc;
+-  padding: 2px 4px;
++  padding: 11px 22px;
++  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+ }
+diff --git a/web/src/legacy/DeploymentsTable.jsx b/web/src/legacy/DeploymentsTable.jsx
+deleted file mode 100644
+index 3c4d2b9..0000000
+--- a/web/src/legacy/DeploymentsTable.jsx
++++ /dev/null
+@@ -1,23 +0,0 @@
+-import React from "react";
+-
+-export default function DeploymentsTable({ rows }) {
+-  return (
+-    <table className="deployments">
+-      <thead>
+-        <tr>
+-          <th>id</th><th>service</th><th>version</th><th>region</th><th>status</th>
+-          <th>p95 (ms)</th><th>p50 (ms)</th><th>err %</th><th>rps</th><th>pods</th>
+-        </tr>
+-      </thead>
+-      <tbody>
+-        {rows.map((r) => (
+-          <tr key={r.id}>
+-            <td>{r.id}</td><td>{r.service}</td><td>{r.version}</td><td>{r.region}</td>
+-            <td className={r.status === "FAILED" ? "bad" : "ok"}>{r.status}</td>
+-            <td>{r.p95}</td><td>{r.p50}</td><td>{r.err}</td><td>{r.rps}</td><td>{r.pods}</td>
+-          </tr>
+-        ))}
+-      </tbody>
+-    </table>
+-  );
+-}
+diff --git a/web/src/pages/Deployments.tsx b/web/src/pages/Overview.tsx
+similarity index 38%
+rename from web/src/pages/Deployments.tsx
+rename to web/src/pages/Overview.tsx
+index 71be2a0..d6e1f38 100644
+--- a/web/src/pages/Deployments.tsx
++++ b/web/src/pages/Overview.tsx
+@@ -1,14 +1,25 @@
+-import DeploymentsTable from "../legacy/DeploymentsTable";
++import { useState } from "react";
+ import { AlertsPanel } from "../components/Dashboard/AlertsPanel";
++import { KpiCard } from "../components/Dashboard/KpiCard";
++import { DeployList } from "../components/Dashboard/DeployList";
+ import { useDeployments } from "../hooks/useDeployments";
++import { useLatency } from "../hooks/useLatency";
+ 
+-export default function DeploymentsPage() {
+-  const { rows } = useDeployments({ range: "7d" });
++type Range = "1h" | "24h" | "7d";
++
++export default function OverviewPage() {
++  const [range, setRange] = useState<Range>("7d");
++  const { rows } = useDeployments({ range });
++  const latency = useLatency({ range, percentile: 95 });
+   return (
+     <div className="dashboard">
+-      <h1>Deployments - production</h1>
++      <RangeToggle value={range} onChange={setRange} />
++      <section className="kpis">
++        <KpiCard id="kpi-p95" label="p95 latency" value={String(latency.current)} unit="ms"
++          baseline={latency.baseline} current={latency.current} series={latency.series} />
++      </section>
+       <AlertsPanel />
+-      <DeploymentsTable rows={rows} />
++      <DeployList rows={rows.slice(0, 4)} />
+     </div>
+   );
+ }
+diff --git a/api/routes/metrics.py b/api/routes/metrics.py
+index 0f2ab61..7e93c4d 100644
+--- a/api/routes/metrics.py
++++ b/api/routes/metrics.py
+@@ -1,11 +1,27 @@
+ from fastapi import APIRouter, Query
+ 
++from api.services.latency_cache import LatencyCache
+ from api.services.metrics import compute_percentile, load_samples
+ 
+ router = APIRouter(prefix="/api/v1/metrics")
++router_v2 = APIRouter(prefix="/api/v2/metrics")
++_cache = LatencyCache(ttl_seconds=30)
+ 
+ 
+ @router.get("/latency")
+ def latency(service: str, range: str = Query("7d")):
+     samples = load_samples(service, range)
+     return {"p95": compute_percentile(samples, 95), "p50": compute_percentile(samples, 50)}
++
++
++@router_v2.get("/latency/summary")
++def latency_summary(range: str = Query("7d", pattern="^(1h|24h|7d)$")):
++    """Pre-aggregated p50/p95 per service, served from the edge cache."""
++    return _cache.get_or_compute(range, lambda: _aggregate(range))
++
++
++def _aggregate(range: str) -> dict:
++    services = {}
++    for service, samples in load_samples("*", range, grouped=True).items():
++        services[service] = {"p50": compute_percentile(samples, 50), "p95": compute_percentile(samples, 95)}
++    return {"range": range, "services": services}
+diff --git a/api/services/latency_cache.py b/api/services/latency_cache.py
+new file mode 100644
+index 0000000..2b8d1f0
+--- /dev/null
++++ b/api/services/latency_cache.py
+@@ -0,0 +1,32 @@
++"""Tiny TTL cache for pre-aggregated latency summaries (edge-cached p95)."""
++
++from __future__ import annotations
++
++import threading
++import time
++from typing import Callable
++
++
++class LatencyCache:
++    def __init__(self, ttl_seconds: float = 30.0):
++        self.ttl = ttl_seconds
++        self._lock = threading.Lock()
++        self._store: dict[str, tuple[float, dict]] = {}
++
++    def get_or_compute(self, key: str, compute: Callable[[], dict]) -> dict:
++        now = time.monotonic()
++        with self._lock:
++            hit = self._store.get(key)
++            if hit and now - hit[0] < self.ttl:
++                return hit[1]
++        value = compute()
++        with self._lock:
++            self._store[key] = (now, value)
++        return value
++
++    def invalidate(self, key: str | None = None) -> None:
++        with self._lock:
++            if key is None:
++                self._store.clear()
++            else:
++                self._store.pop(key, None)
+diff --git a/tests/test_metrics.py b/tests/test_metrics.py
+index 4aa01b2..96f3c75 100644
+--- a/tests/test_metrics.py
++++ b/tests/test_metrics.py
+@@ -1,5 +1,27 @@
++from api.services.latency_cache import LatencyCache
+ from api.services.metrics import compute_percentile
+ 
+ 
+ def test_percentile_basic():
+     assert compute_percentile([1, 2, 3, 4], 50) == 2.5
++
++
++def test_cache_hit_skips_recompute():
++    cache, calls = LatencyCache(ttl_seconds=60), []
++    compute = lambda: calls.append(1) or {"p95": 158}
++    assert cache.get_or_compute("7d", compute) == {"p95": 158}
++    assert cache.get_or_compute("7d", compute) == {"p95": 158}
++    assert len(calls) == 1
++
++
++def test_cache_expires(monkeypatch):
++    cache = LatencyCache(ttl_seconds=0)
++    assert cache.get_or_compute("1h", lambda: {"v": 1}) == {"v": 1}
++    assert cache.get_or_compute("1h", lambda: {"v": 2}) == {"v": 2}
++
++
++def test_invalidate_single_key():
++    cache = LatencyCache()
++    cache.get_or_compute("24h", lambda: {"v": 1})
++    cache.invalidate("24h")
++    assert cache.get_or_compute("24h", lambda: {"v": 3}) == {"v": 3}
+diff --git a/web/src/components/Dashboard/__tests__/KpiCard.test.tsx b/web/src/components/Dashboard/__tests__/KpiCard.test.tsx
+new file mode 100644
+index 0000000..e1f04a7
+--- /dev/null
++++ b/web/src/components/Dashboard/__tests__/KpiCard.test.tsx
+@@ -0,0 +1,20 @@
++import { render, screen } from "@testing-library/react";
++import { KpiCard, formatDelta } from "../KpiCard";
++
++const series = { points: [412, 380, 300, 190, 158] };
++
++describe("KpiCard", () => {
++  it("formats improvements with a unicode minus", () => {
++    expect(formatDelta(412, 158)).toBe("−62%");
++  });
++
++  it("marks lower latency as good", () => {
++    render(<KpiCard id="kpi-p95" label="p95 latency" value="158" unit="ms" baseline={412} current={158} series={series} />);
++    expect(screen.getByText("−62%")).toHaveClass("good");
++  });
++
++  it("exposes an accessible label", () => {
++    render(<KpiCard id="kpi-p95" label="p95 latency" value="158" unit="ms" baseline={412} current={158} series={series} />);
++    expect(screen.getByLabelText("p95 latency: 158ms")).toBeInTheDocument();
++  });
++});
+diff --git a/config/alerts.yaml b/config/alerts.yaml
+index 1b2c3d4..5e6f7a8 100644
+--- a/config/alerts.yaml
++++ b/config/alerts.yaml
+@@ -1,6 +1,8 @@
+ alerts:
+   latency_p95_high:
+-    threshold_ms: 400
+-    for: 1m
++    threshold_ms: 300
++    for: 3m
+     notify: ["#ops-alerts"]
+-    repeat_interval: 5m
++    repeat_interval: 30m
++    group_by: [service, region]
++    dedupe_window: 10m
+diff --git a/web/package.json b/web/package.json
+index 8c7d6e5..9f0a1b2 100644
+--- a/web/package.json
++++ b/web/package.json
+@@ -1,8 +1,11 @@
+ {
+   "name": "observatory-web",
+-  "version": "1.9.3",
++  "version": "2.0.0",
+   "dependencies": {
+     "react": "^18.3.1",
+     "react-dom": "^18.3.1"
++  },
++  "devDependencies": {
++    "@testing-library/react": "^16.1.0"
+   }
+ }
